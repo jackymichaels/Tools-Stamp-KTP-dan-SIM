@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; form-action 'none'">
+<title>Stempel KTP</title>
+<style>
+:root{color-scheme:light dark;--bg:#e8eef0;--card:#fff;--ink:#14262e;--soft:#526970;--line:#b4c5ca;--stamp:#a3172f;--on:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#10191d;--card:#1a272d;--ink:#e8f0f2;--soft:#9db2b9;--line:#3a5058;--stamp:#e0526a;--on:#1b0408}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:calc(20px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
+h1{margin:0;font:italic 800 28px/1.2 system-ui,sans-serif;color:var(--stamp)}
+p{margin:4px 0 16px;color:var(--soft);font-size:14px}
+label{display:block;margin:14px 0 4px;font-weight:600}
+input[type=text]{width:100%;padding:12px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px}
+input[type=range]{width:100%;accent-color:var(--stamp)}
+.pick{display:block;text-align:center;padding:16px;border:2px dashed var(--stamp);border-radius:10px;background:var(--card);cursor:pointer}
+.pick input{position:absolute;opacity:0;width:1px;height:1px}
+.pick:focus-within{outline:3px solid var(--stamp)}
+canvas{display:block;width:100%;height:auto;margin-top:16px;border-radius:8px}
+canvas[hidden]{display:none}
+button{width:100%;margin-top:18px;padding:16px;font:700 17px system-ui,sans-serif;background:var(--stamp);color:var(--on);border:0;border-radius:10px}
+button:disabled{opacity:.4}
+#status{margin-top:10px;text-align:center}
+</style>
+</head>
+<body>
+<main>
+<h1>Stempel KTP</h1>
+<p>Foto diproses di HP ini saja dan tidak dikirim ke mana pun.</p>
+<label class="pick"><span id="pickText">Pilih foto KTP dari galeri</span><input id="file" type="file" accept="image/*"></label>
+<label for="purpose">Untuk keperluan apa</label>
+<input id="purpose" type="text" maxlength="60" placeholder="Contoh: pengajuan sewa rumah" autocomplete="off">
+<label for="to">Dikirim ke siapa</label>
+<input id="to" type="text" maxlength="50" placeholder="Contoh: Bapak Andi" autocomplete="off">
+<canvas id="cv" hidden></canvas>
+<label for="alpha">Ketebalan tulisan</label>
+<input id="alpha" type="range" min="20" max="60" value="38">
+<label for="size">Ukuran tulisan</label>
+<input id="size" type="range" min="20" max="50" value="32">
+<button id="save" disabled>Simpan hasil</button>
+<p id="status" role="status">Pilih foto dan isi kedua kolom.</p>
+<p style="margin:20px 0 0;text-align:center">Dibuat oleh Jacky Michael</p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+let img = null;
+
+const today = () => new Date().toLocaleDateString('id-ID', {day:'numeric', month:'long', year:'numeric'});
+const ready = () => img && $('purpose').value.trim() && $('to').value.trim();
+
+function draw(){
+  $('save').disabled = !ready();
+  $('status').textContent = ready() ? 'Periksa hasilnya, lalu simpan.' : 'Pilih foto dan isi kedua kolom.';
+  if(!img) return;
+  const scale = Math.min(1, 2400 / Math.max(img.naturalWidth, img.naturalHeight));
+  const w = cv.width = Math.round(img.naturalWidth * scale);
+  const h = cv.height = Math.round(img.naturalHeight * scale);
+  ctx.drawImage(img, 0, 0, w, h);
+
+  const lines = [
+    'HANYA UNTUK ' + ($('purpose').value.trim() || '...').toUpperCase(),
+    'KEPADA ' + ($('to').value.trim() || '...').toUpperCase(),
+    today()
+  ];
+  const fs = Math.max(10, Math.min(w, h) * $('size').value / 800);
+  ctx.font = `italic 700 ${fs}px system-ui, sans-serif`;
+  const tw = Math.max(...lines.map(t => ctx.measureText(t).width));
+  const stepX = tw + fs * 2, stepY = fs * 5.2;
+  const r = Math.hypot(w, h) / 2;
+
+  ctx.save();
+  ctx.translate(w / 2, h / 2);
+  ctx.rotate(-Math.PI / 7);
+  ctx.globalAlpha = $('alpha').value / 100;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = fs / 9;
+  ctx.strokeStyle = '#fff';
+  ctx.fillStyle = '#b00020';
+  let row = 0;
+  for(let y = -r; y <= r + stepY; y += stepY, row++){
+    for(let x = -r - stepX + (row % 2) * stepX / 2; x <= r + stepX; x += stepX){
+      lines.forEach((t, i) => {
+        const yy = y + (i - 1) * fs * 1.2;
+        ctx.strokeText(t, x, yy);
+        ctx.fillText(t, x, yy);
+      });
+    }
+  }
+  ctx.restore();
+}
+
+$('file').onchange = e => {
+  const f = e.target.files[0];
+  if(!f) return;
+  const url = URL.createObjectURL(f), next = new Image();
+  next.onload = () => {
+    URL.revokeObjectURL(url);
+    img = next;
+    cv.hidden = false;
+    $('pickText').textContent = 'Ganti foto';
+    draw();
+  };
+  next.onerror = () => {
+    URL.revokeObjectURL(url);
+    $('status').textContent = 'Foto tidak bisa dibuka. Coba foto berformat JPG atau PNG.';
+  };
+  next.src = url;
+};
+
+['purpose','to','alpha','size'].forEach(id => $(id).oninput = draw);
+
+$('save').onclick = () => {
+  if(!ready()) return;
+  draw();
+  cv.toBlob(async blob => {
+    if(!blob){ $('status').textContent = 'Gagal membuat gambar. Coba foto yang lebih kecil.'; return; }
+    const name = 'KTP-stempel-' + Date.now() + '.jpg';
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const file = new File([blob], name, {type:'image/jpeg'});
+    if(ios && navigator.canShare && navigator.canShare({files:[file]})){
+      try{ await navigator.share({files:[file]}); $('status').textContent = 'Selesai.'; return; }
+      catch(err){ if(err.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    $('status').textContent = 'Disimpan. Cek folder Download atau galeri.';
+  }, 'image/jpeg', 0.92);
+};
+</script>
+</body>
+</html>
